@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>聊天室 · Apinator</title>
+  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f5f6f8; color: #1f2329; height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .app { width: min(720px, 100%); height: min(860px, 100vh); background: #fff; display: flex; flex-direction: column; }
+    header { padding: 16px 20px; border-bottom: 1px solid #e8eaed; display: flex; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 16px; font-weight: 600; }
+    .head-right { display: flex; align-items: center; gap: 14px; }
+    .status { font-size: 12px; color: #8a9099; display: flex; align-items: center; gap: 6px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #c8ccd2; }
+    .dot.on { background: #2ea44f; }
+    .logout { border: 0; background: none; color: #2f6fed; font-size: 13px; cursor: pointer; padding: 0; }
+    #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .msg { max-width: 78%; }
+    .msg .meta { font-size: 11px; color: #8a9099; margin-bottom: 4px; }
+    .msg .bubble { padding: 9px 13px; border-radius: 12px; background: #f0f2f5; line-height: 1.5; font-size: 14px; word-break: break-word; white-space: pre-wrap; }
+    .msg.mine { align-self: flex-end; text-align: right; }
+    .msg.mine .bubble { background: #2f6fed; color: #fff; }
+    .hint { color: #8a9099; font-size: 13px; text-align: center; margin: auto 0; }
+    form.chat { display: flex; gap: 10px; padding: 14px 16px; border-top: 1px solid #e8eaed; }
+    input { padding: 11px 14px; border: 1px solid #dcdfe5; border-radius: 8px; font-size: 14px; outline: none; }
+    input:focus { border-color: #2f6fed; }
+    form.chat input { flex: 1; }
+    button.primary { padding: 0 22px; border: 0; border-radius: 8px; background: #2f6fed; color: #fff; font-size: 14px; cursor: pointer; }
+    button.primary:disabled { background: #b7c4dc; cursor: not-allowed; }
+    .err { padding: 10px 16px; background: #fff1f0; color: #cf3b2e; font-size: 13px; }
+    .err:empty { display: none; }
+    #auth { display: flex; flex-direction: column; justify-content: flex-start; padding: 32px 40px; gap: 12px; height: 100%; overflow-y: auto; }
+    #auth h2 { font-size: 20px; }
+    #auth p.sub { color: #8a9099; font-size: 13px; margin-top: -10px; }
+    #auth label { font-size: 13px; margin-bottom: -8px; }
+    #auth button.primary { padding: 12px; }
+    #auth .switch { text-align: center; font-size: 13px; color: #8a9099; }
+    #auth .switch a { color: #2f6fed; cursor: pointer; }
+    #chat { display: none; flex-direction: column; height: 100%; }
+    .badge-admin { display:inline-block; background:#fff3d6; color:#a86b00; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:6px; }
+    .link-btn { border:0; background:none; color:#2f6fed; font-size:12px; cursor:pointer; padding:0; }
+    #guidelineBox { background:#f8f9fb; border:1px solid #e8eaed; border-radius:8px; padding:10px 12px; max-height:96px; overflow-y:auto; }
+    #guidelineBox h4 { font-size:13px; margin-bottom:3px; }
+    #guidelineBox p { font-size:12px; color:#5c636d; line-height:1.5; margin-bottom:8px; }
+    .agree-row { display:flex; align-items:center; gap:8px; font-size:13px; }
+    .agree-row input { width:auto; }
+    .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); align-items:center; justify-content:center; z-index:10; padding:20px; }
+    .modal.open { display:flex; }
+    .modal-inner { background:#fff; border-radius:12px; width:min(620px,100%); max-height:86vh; overflow-y:auto; padding:22px; }
+    .modal-inner h3 { font-size:17px; margin-bottom:14px; }
+    .modal-close { float:right; border:0; background:none; font-size:20px; color:#8a9099; cursor:pointer; line-height:1; }
+    .admin-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .admin-table th, .admin-table td { padding:8px 6px; border-bottom:1px solid #eef0f3; text-align:left; }
+    .admin-table th { color:#8a9099; font-weight:500; font-size:12px; }
+    .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:4px; margin-left:4px; }
+    .tag.ban { background:#ffe8e6; color:#cf3b2e; }
+    .tag.mute { background:#fff3d6; color:#a86b00; }
+    .tag.warn { background:#eef1ff; color:#4056b0; }
+    .row-actions { display:flex; gap:5px; flex-wrap:wrap; }
+    .row-actions button { font-size:11px; padding:4px 8px; border:1px solid #dcdfe5; background:#fff; border-radius:5px; cursor:pointer; }
+    .row-actions button.danger { color:#cf3b2e; border-color:#ffc9c4; }
+    .log-item { font-size:12px; color:#5c636d; padding:6px 0; border-bottom:1px solid #eef0f3; }
+
+    .chat-body { flex: 1; display: flex; min-height: 0; }
+    #sidebar { width: 190px; flex-shrink: 0; border-right: 1px solid #e8eaed; padding: 14px 12px; overflow-y: auto; background: #fafbfc; }
+    .side-title { font-size: 13px; font-weight: 500; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+    .side-item { padding: 8px 10px; border-radius: 6px; font-size: 13px; cursor: pointer; margin-bottom: 3px; display: flex; align-items: center; justify-content: space-between; }
+    .side-item:hover { background: #eef1f6; }
+    .side-item.active { background: #2f6fed; color: #fff; }
+    .side-item .sub { font-size: 11px; color: #8a9099; }
+    .side-item.active .sub { color: #dbe6ff; }
+    .side-sec { font-size: 11px; color: #8a9099; margin: 14px 0 6px; }
+    .req-item { font-size: 12px; padding: 7px 8px; background: #fff; border: 1px solid #e8eaed; border-radius: 6px; margin-bottom: 6px; }
+    .req-item .btns { display: flex; gap: 5px; margin-top: 5px; }
+    .req-item button { font-size: 11px; padding: 3px 8px; border: 1px solid #dcdfe5; background: #fff; border-radius: 4px; cursor: pointer; }
+    .req-item button.ok { background: #2f6fed; color: #fff; border-color: #2f6fed; }
+    #addFriendBox input { width: 100%; padding: 8px 10px; font-size: 13px; }
+    #addFriendBox button { margin-top: 6px; width: 100%; }
+    .chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    #convTitle { padding: 10px 16px; font-size: 13px; color: #8a9099; border-bottom: 1px solid #f0f1f3; background:#fff; }
+    #dmHint { font-size:11px; color:#8a9099; text-align:right; padding:2px 16px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="auth">
+      <h2>聊天室</h2>
+      <p class="sub" id="authSub">登录后开始聊天</p>
+      <div class="err" id="authErr"></div>
+      <label>用户名</label>
+      <input id="authUser" maxlength="40" autocomplete="username" />
+      <div id="emailFields" style="display:none;flex-direction:column;gap:16px">
+        <label>邮箱</label>
+        <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email" />
+        <label>滑动拼图验证</label>
+        <div id="sliderBox" style="position:relative;width:300px;max-width:100%;border-radius:8px;overflow:hidden;user-select:none;touch-action:none">
+          <img id="sliderBg" alt="拖动滑块使拼图对齐缺口" draggable="false" style="display:block;width:300px;height:150px" />
+          <div id="sliderPiece" style="position:absolute;top:0;left:0;cursor:grab;filter:drop-shadow(0 2px 4px rgba(0,0,0,.3))">
+            <img id="sliderPieceImg" draggable="false" style="display:block;width:42px;height:42px" />
+          </div>
+          <div id="sliderTip" style="position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:3px">按住拼图拖到缺口处</div>
+        </div>
+        <label>验证码</label>
+        <div style="display:flex;gap:10px">
+          <input id="authCode" maxlength="6" placeholder="6 位验证码" style="flex:1" />
+          <button class="primary" id="sendCode" style="padding:0 14px;white-space:nowrap">发送验证码</button>
+        </div>
+      </div>
+      <div id="guidelineWrap" style="display:none;flex-direction:column;gap:8px">
+        <label>社区公约 <button class="link-btn" id="viewGuidelines">查看完整公约</button></label>
+        <div id="guidelineBox">加载中…</div>
+        <label class="agree-row"><input type="checkbox" id="agreeGuidelines" /> 我已阅读并同意社区公约</label>
+      </div>
+      <label>密码</label>
+      <input id="authPass" type="password" autocomplete="current-password" />
+      <button class="primary" id="authBtn">登录</button>
+      <div class="switch" id="switch"></div>
+    </div>
+
+    <div id="chat">
+      <header>
+        <h1>聊天室</h1>
+        <div class="head-right">
+          <div class="status"><span class="dot" id="dot"></span><span id="statusText">连接中…</span></div>
+          <span id="who" style="font-size:13px;color:#8a9099"></span>
+          <button class="link-btn" id="adminBtn" style="display:none">管理</button>
+          <button class="logout" id="logout">退出</button>
+        </div>
+      </header>
+      <div class="err" id="chatErr" style="display:none"></div>
+      <div class="chat-body">
+        <aside id="sidebar">
+          <div class="side-title">好友 <button class="link-btn" id="addFriendBtn">+ 添加</button></div>
+          <div id="reqArea"></div>
+          <div id="friendList"></div>
+          <div id="addFriendBox" style="display:none">
+            <input id="addFriendName" placeholder="对方用户名" maxlength="40" />
+            <button class="primary" id="addFriendSend" style="padding:8px 12px">发送申请</button>
+            <div id="addFriendMsg" style="font-size:12px;color:#8a9099;margin-top:6px"></div>
+          </div>
+        </aside>
+        <div class="chat-main">
+          <div id="convTitle">大厅</div>
+          <div id="dmHint" style="display:none">私聊记录仅保存在本机浏览器</div>
+          <div id="messages"><div class="hint" id="hint">连接后即可开始聊天</div></div>
+          <form class="chat" id="form">
+            <input id="text" maxlength="2000" placeholder="输入消息，回车发送" autocomplete="off" disabled />
+            <button class="primary" id="send" disabled>发送</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Guidelines modal -->
+  <div class="modal" id="guidelineModal">
+    <div class="modal-inner">
+      <button class="modal-close" data-close="guidelineModal">×</button>
+      <h3>社区公约</h3>
+      <div id="guidelineFull"></div>
+    </div>
+  </div>
+
+  <!-- Admin panel modal -->
+  <div class="modal" id="adminModal">
+    <div class="modal-inner">
+      <button class="modal-close" data-close="adminModal">×</button>
+      <h3>管理面板</h3>
+      <div id="adminPanel">加载中…</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@apinator/client@2.3.0/dist/apinator.min.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const messagesEl = $('messages');
+    let client, channel, me = null, isAdmin = false;
+    let token = localStorage.getItem('chat-token') || '';
+    let mode = 'login';
+    let puzzle = null;       // current slider challenge
+    let sliderPos = { x: 0, y: 0 };
+    let sliderToken = '';    // solved puzzle id, consumed on send-code
+    let guidelines = [];
+    let dmClient = null;          // separate Apinator client for DM private channel
+    let dmChannelObj = null;
+    let conversation = null;      // null = lobby, otherwise friend username
+    let friendsList = [], friendRequests = [];
+
+    function authHeaders() {
+      return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    }
+
+    function renderGuidelines(target, full) {
+      const box = $(target);
+      if (!guidelines.length) { box.innerHTML = '公约加载失败'; return; }
+      box.innerHTML = guidelines.map((g, i) =>
+        `<div><h4>${full ? (i + 1) + '. ' : ''}${g.title}</h4><p>${g.text}</p></div>`
+      ).join('');
+    }
+
+    function showModal(id) { $(id).classList.add('open'); }
+    function hideModal(id) { $(id).classList.remove('open'); }
+
+    function setMode(next) {
+      mode = next;
+      $('authSub').textContent = next === 'login' ? '登录后开始聊天' : '注册需邮箱验证码';
+      $('authBtn').textContent = next === 'login' ? '登录' : '注册';
+      $('emailFields').style.display = next === 'register' ? 'flex' : 'none';
+      $('guidelineWrap').style.display = next === 'register' ? 'flex' : 'none';
+      $('switch').innerHTML = next === 'login'
+        ? '还没有账号？<a id="toReg">注册</a>'
+        : '已有账号？<a id="toLogin">登录</a>';
+      $('toReg')?.addEventListener('click', () => setMode('register'));
+      $('toLogin')?.addEventListener('click', () => setMode('login'));
+      $('authErr').textContent = '';
+      if (next === 'register') { loadPuzzle(); $('sliderTip').style.background = 'rgba(0,0,0,.45)'; }
+    }
+
+    async function loadPuzzle() {
+      try {
+        puzzle = await fetch('/api/slider').then((r) => r.json());
+        $('sliderBg').src = puzzle.bg;
+        $('sliderPieceImg').src = puzzle.piece;
+        $('sliderBox').style.width = puzzle.width + 'px';
+        $('sliderBg').style.width = puzzle.width + 'px';
+        $('sliderBg').style.height = puzzle.height + 'px';
+        $('sliderPiece').style.width = puzzle.pieceSize + 'px';
+        $('sliderPiece').style.height = puzzle.pieceSize + 'px';
+        $('sliderPieceImg').style.width = puzzle.pieceSize + 'px';
+        $('sliderPieceImg').style.height = puzzle.pieceSize + 'px';
+        sliderPos = { x: 0, y: 0 };
+        $('sliderPiece').style.left = '0px';
+        $('sliderPiece').style.top = '0px';
+        sliderToken = '';
+        $('sliderTip').textContent = '按住拼图拖到缺口处';
+      } catch (err) {
+        showError('加载滑块验证失败: ' + err.message);
+      }
+    }
+
+    (function initSliderDrag() {
+      const piece = $('sliderPiece');
+      let dragging = false, startX = 0, startY = 0, originX = 0, originY = 0;
+      piece.addEventListener('pointerdown', (e) => {
+        if (!puzzle) return;
+        dragging = true;
+        startX = e.clientX; startY = e.clientY;
+        originX = sliderPos.x; originY = sliderPos.y;
+        piece.setPointerCapture(e.pointerId);
+        piece.style.cursor = 'grabbing';
+        e.preventDefault();
+      });
+      piece.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const maxX = puzzle.width - puzzle.pieceSize;
+        const maxY = puzzle.height - puzzle.pieceSize;
+        sliderPos.x = Math.max(0, Math.min(maxX, originX + e.clientX - startX));
+        sliderPos.y = Math.max(0, Math.min(maxY, originY + e.clientY - startY));
+        piece.style.left = sliderPos.x + 'px';
+        piece.style.top = sliderPos.y + 'px';
+      });
+      piece.addEventListener('pointerup', async () => {
+        if (!dragging) return;
+        dragging = false;
+        piece.style.cursor = 'grab';
+        try {
+          const res = await fetch('/api/slider/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: puzzle.id, x: Math.round(sliderPos.x), y: Math.round(sliderPos.y) }),
+          });
+          const data = await res.json();
+          if (res.ok) {
+            sliderToken = data.token;
+            $('sliderTip').textContent = '✓ 验证通过';
+            $('sliderTip').style.background = 'rgba(46,164,79,.85)';
+          } else {
+            $('sliderTip').textContent = '✗ ' + (data.error || '再试一次');
+            $('sliderTip').style.background = 'rgba(207,59,46,.85)';
+            setTimeout(loadPuzzle, 900);
+          }
+        } catch (err) {
+          showError('验证请求失败: ' + err.message);
+        }
+      });
+    })();
+
+    // ---- Friends & DM ----
+    function dmKey(a, b) { return [a, b].sort().join('~'); }
+    function dmStorageKey(friend) { return `chat-dm-${dmKey(me, friend)}`; }
+    function loadDmHistory(friend) {
+      try { return JSON.parse(localStorage.getItem(dmStorageKey(friend)) || '[]'); } catch { return []; }
+    }
+    function saveDmHistory(friend, list) {
+      try { localStorage.setItem(dmStorageKey(friend), JSON.stringify(list.slice(-200))); } catch {}
+    }
+    function renderDmMessage(friend, msg) {
+      if (conversation !== friend) return;
+      if ($('hint').parentNode) $('hint').remove();
+      const el = document.createElement('div');
+      el.className = 'msg' + (msg.from === me ? ' mine' : '');
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `${msg.from} · ${new Date(msg.at || Date.now()).toLocaleTimeString()}`;
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = msg.text;
+      el.append(meta, bubble);
+      messagesEl.appendChild(el);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    async function loadFriends() {
+      try {
+        const data = await fetch('/api/friends', { headers: authHeaders() }).then((r) => r.json());
+        friendsList = data.friends || [];
+        friendRequests = data.requests || [];
+        renderSidebar();
+      } catch (err) { console.error('loadFriends', err); }
+    }
+
+    function renderSidebar() {
+      const reqHtml = friendRequests.length
+        ? `<div class="side-sec">好友申请</div>` + friendRequests.map((from) =>
+            `<div class="req-item">${from}<div class="btns">
+               <button class="ok" data-accept="${from}">同意</button>
+               <button data-decline="${from}">拒绝</button>
+             </div></div>`).join('')
+        : '';
+      const friendHtml = friendsList.length
+        ? friendsList.map((f) => `<div class="side-item ${conversation === f ? 'active' : ''}" data-friend="${f}">${f}</div>`).join('')
+        : '<div style="font-size:12px;color:#8a9099;padding:6px 0">暂无好友</div>';
+      $('reqArea').innerHTML = reqHtml;
+      $('friendList').innerHTML = `<div class="side-sec">好友 (${friendsList.length})</div>` +
+        `<div class="side-item ${conversation === null ? 'active' : ''}" data-friend="__lobby__">大厅</div>` + friendHtml;
+      $('friendList').querySelectorAll('[data-friend]').forEach((el) => {
+        el.addEventListener('click', () => openConversation(el.dataset.friend === '__lobby__' ? null : el.dataset.friend));
+      });
+      $('reqArea').querySelectorAll('[data-accept]').forEach((el) => el.addEventListener('click', async () => {
+        await fetch('/api/friends/accept', { method:'POST', headers:authHeaders(), body:JSON.stringify({username:el.dataset.accept}) });
+        loadFriends();
+      }));
+      $('reqArea').querySelectorAll('[data-decline]').forEach((el) => el.addEventListener('click', async () => {
+        await fetch('/api/friends/decline', { method:'POST', headers:authHeaders(), body:JSON.stringify({username:el.dataset.decline}) });
+        loadFriends();
+      }));
+    }
+
+    function openConversation(friend) {
+      conversation = friend;
+      dmClient?.disconnect(); dmClient = null; dmChannelObj = null;
+      messagesEl.innerHTML = '<div class="hint" id="hint">加载消息中…</div>';
+      $('convTitle').textContent = friend ? `与 ${friend} 私聊` : '大厅';
+      $('dmHint').style.display = friend ? 'block' : 'none';
+      $('text').disabled = true; $('send').disabled = true;
+      if (friend) {
+        const history = loadDmHistory(friend);
+        messagesEl.innerHTML = history.length ? '' : '<div class="hint" id="hint">还没有私聊记录，发条消息打个招呼吧</div>';
+        history.forEach((m) => renderDmMessage(friend, m));
+        connectDm(friend);
+      } else {
+        messagesEl.innerHTML = '<div class="hint" id="hint">连接后即可开始聊天</div>';
+        if (client?.state === 'connected') { $('text').disabled = false; $('send').disabled = false; }
+      }
+      renderSidebar();
+    }
+
+    async function connectDm(friend) {
+      try {
+        const cfg = await fetch('/api/config').then((r) => r.json());
+        dmClient = new Apinator({ appKey: cfg.appKey, cluster: cfg.cluster, authEndpoint: '/api/realtime/auth', authHeaders: { Authorization: `Bearer ${token}` } });
+        dmClient.bind('state_change', ({ current }) => {
+          if (conversation !== friend) return;
+          if (current === 'connected') { $('text').disabled = false; $('send').disabled = false; setStatus('私聊已连接', true); }
+          else setStatus('私聊连接中…', false);
+        });
+        dmClient.bind('realtime:error', ({ message }) => { $('chatErr').textContent = message; $('chatErr').style.display = 'block'; });
+        const channelName = `private-dm-${[me, friend].sort().join('-')}`;
+        dmChannelObj = dmClient.connect().subscribe(channelName);
+        dmChannelObj.bind('dm', (data) => {
+          const list = loadDmHistory(friend);
+          if (!list.some((m) => m.at === data.at && m.from === data.from)) {
+            list.push(data); saveDmHistory(friend, list);
+          }
+          renderDmMessage(friend, data);
+        });
+        dmChannelObj.bind('realtime:subscription_error', (e) => {
+          $('chatErr').textContent = '私聊订阅失败: ' + (e.error || '未知错误');
+          $('chatErr').style.display = 'block';
+        });
+      } catch (err) {
+        $('chatErr').textContent = '私聊连接失败: ' + err.message;
+        $('chatErr').style.display = 'block';
+      }
+    }
+
+    $('addFriendBtn').addEventListener('click', () => {
+      const box = $('addFriendBox');
+      box.style.display = box.style.display === 'none' ? 'block' : 'none';
+      if (box.style.display === 'block') $('addFriendName').focus();
+    });
+    $('addFriendSend').addEventListener('click', async () => {
+      const target = $('addFriendName').value.trim();
+      if (!target) return;
+      const res = await fetch('/api/friends/request', { method:'POST', headers:authHeaders(), body:JSON.stringify({username:target}) });
+      const data = await res.json();
+      $('addFriendMsg').textContent = res.ok ? (data.friends ? '已成为好友' : '申请已发送') : (data.error || '发送失败');
+      if (res.ok) { $('addFriendName').value = ''; loadFriends(); }
+    });
+
+    function showChat(username, admin) {
+      me = username;
+      isAdmin = !!admin;
+      $('auth').style.display = 'none';
+      $('chat').style.display = 'flex';
+      $('who').textContent = username + (isAdmin ? ' [管理员]' : '');
+      $('adminBtn').style.display = isAdmin ? 'inline' : 'none';
+      conversation = null;
+      loadFriends();
+      connectRealtime();
+    }
+
+    function setStatus(text, on) {
+      $('statusText').textContent = text;
+      $('dot').classList.toggle('on', !!on);
+    }
+
+    function appendMessage(data) {
+      if ($('hint').parentNode) $('hint').remove();
+      const el = document.createElement('div');
+      el.className = 'msg' + (data.user === me ? ' mine' : '');
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `${data.user}${data.admin ? ' [管理员]' : ''} · ${new Date(data.at || Date.now()).toLocaleTimeString()}`;
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = data.text;
+      el.append(meta, bubble);
+      messagesEl.appendChild(el);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    async function connectRealtime() {
+      const cfg = await fetch('/api/config').then((r) => r.json());
+      if (!cfg.appKey) {
+        setStatus('未配置', false);
+        return;
+      }
+      client = new Apinator({ appKey: cfg.appKey, cluster: cfg.cluster });
+      client.bind('state_change', ({ current }) => {
+        if (current === 'connected') {
+          setStatus('已连接', true);
+          if (!conversation) { $('text').disabled = false; $('send').disabled = false; }
+        } else if (current === 'connecting') {
+          setStatus('连接中…', false);
+        } else {
+          setStatus('已断开', false);
+        }
+      });
+      client.bind('realtime:error', ({ code, message }) => showError(`连接错误 ${code || ''}: ${message}`));
+      channel = client.connect().subscribe('chat-lobby');
+      channel.bind('message', appendMessage);
+    }
+
+    function showError(msg) {
+      $('authErr').textContent = msg;
+    }
+
+    $('sendCode').addEventListener('click', async () => {
+      const email = $('authEmail').value.trim();
+      if (!sliderToken) { showError('请先完成滑块验证'); return; }
+      const btn = $('sendCode');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/send-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, sliderToken }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '发送失败');
+        $('authErr').textContent = '';
+        sliderToken = '';
+        loadPuzzle();
+        let left = 60;
+        btn.textContent = `${left}s 后重发`;
+        const timer = setInterval(() => {
+          if (--left <= 0) { clearInterval(timer); btn.textContent = '发送验证码'; btn.disabled = false; }
+          else btn.textContent = `${left}s 后重发`;
+        }, 1000);
+      } catch (err) {
+        showError(err.message);
+        btn.disabled = false;
+      }
+    });
+
+    $('authBtn').addEventListener('click', async () => {
+      const username = $('authUser').value.trim();
+      const password = $('authPass').value;
+      const payload = { username, password };
+      if (mode === 'register') {
+        payload.email = $('authEmail').value.trim();
+        payload.code = $('authCode').value.trim();
+        payload.agreeGuidelines = $('agreeGuidelines').checked;
+      }
+      $('authBtn').disabled = true;
+      try {
+        const res = await fetch(`/api/${mode}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '请求失败');
+        token = data.token;
+        localStorage.setItem('chat-token', token);
+        $('authPass').value = '';
+        showChat(data.username, data.admin);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        $('authBtn').disabled = false;
+      }
+    });
+
+    $('logout').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST', headers: authHeaders() });
+      localStorage.removeItem('chat-token');
+      token = '';
+      me = null;
+      client?.disconnect();
+      dmClient?.disconnect(); dmClient = null; dmChannelObj = null; conversation = null;
+      $('chat').style.display = 'none';
+      $('auth').style.display = 'flex';
+      setMode('login');
+    });
+
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = $('text').value.trim();
+      if (!text) return;
+      if (conversation) {
+        if (!dmChannelObj?.subscribed) return;
+        $('text').value = '';
+        const res = await fetch('/api/dm/send', {
+          method: 'POST', headers: authHeaders(),
+          body: JSON.stringify({ to: conversation, text }),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          $('chatErr').textContent = data.error || '发送失败';
+          $('chatErr').style.display = 'block';
+        } else {
+          $('chatErr').style.display = 'none';
+          const list = loadDmHistory(conversation);
+          const msg = { from: me, to: conversation, text, at: Date.now() };
+          if (!list.some((m) => m.at === msg.at)) { list.push(msg); saveDmHistory(conversation, list); }
+          renderDmMessage(conversation, msg);
+        }
+        return;
+      }
+      if (!channel || !channel.subscribed) return;
+      $('text').value = '';
+      const res = await fetch('/api/send', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const msg = data.error || '发送失败';
+        $('chatErr').textContent = msg;
+        $('chatErr').style.display = 'block';
+      } else {
+        $('chatErr').style.display = 'none';
+      }
+    });
+
+    // Modal close buttons
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => hideModal(btn.dataset.close));
+    });
+    document.querySelectorAll('.modal').forEach((m) => {
+      m.addEventListener('click', (e) => { if (e.target === m) hideModal(m.id); });
+    });
+    $('viewGuidelines').addEventListener('click', () => { renderGuidelines('guidelineFull', true); showModal('guidelineModal'); });
+
+    // Admin panel
+    async function loadAdminPanel() {
+      const panel = $('adminPanel');
+      panel.innerHTML = '加载中…';
+      try {
+        const [usersRes, logRes] = await Promise.all([
+          fetch('/api/admin/users', { headers: authHeaders() }),
+          fetch('/api/admin/log', { headers: authHeaders() }),
+        ]);
+        const { users } = await usersRes.json();
+        const { log } = await logRes.json();
+        const rows = users.map((u) => {
+          const tags = [
+            u.admin ? '<span class="tag warn">管理员</span>' : '',
+            u.banned ? '<span class="tag ban">已封禁</span>' : '',
+            u.muted ? '<span class="tag mute">禁言中</span>' : '',
+            u.warnings ? `<span class="tag warn">警告 ${u.warnings}</span>` : '',
+          ].join('');
+          const actions = u.admin ? '<span style="color:#8a9099;font-size:12px">不可操作</span>' : `
+            <div class="row-actions">
+              <button data-act="warn" data-u="${u.username}">警告</button>
+              <button data-act="mute" data-u="${u.username}">禁言10分</button>
+              <button data-act="unmute" data-u="${u.username}">解除禁言</button>
+              <button data-act="ban" data-u="${u.username}" class="danger">封禁</button>
+              <button data-act="unban" data-u="${u.username}">解封</button>
+            </div>`;
+          return `<tr><td>${u.username}${tags}</td><td>${u.email}</td><td>${actions}</td></tr>`;
+        }).join('');
+        const logs = log.length
+          ? log.slice(0, 30).map((l) => `<div class="log-item">${new Date(l.at).toLocaleString()} · ${l.admin} 对 ${l.target} 执行 ${l.action}${l.detail ? ' — ' + l.detail : ''}</div>`).join('')
+          : '<div class="log-item">暂无操作记录</div>';
+        panel.innerHTML = `<table class="admin-table"><thead><tr><th>用户</th><th>邮箱</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>
+          <h3 style="font-size:15px;margin:20px 0 8px">操作记录</h3>${logs}`;
+        panel.querySelectorAll('[data-act]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const act = btn.dataset.act, target = btn.dataset.u;
+            const reason = (act === 'warn' || act === 'ban') ? (prompt('原因（可留空）:') || '') : '';
+            await fetch(`/api/admin/${act}`, {
+              method: 'POST', headers: authHeaders(),
+              body: JSON.stringify({ username: target, reason }),
+            });
+            loadAdminPanel();
+          });
+        });
+      } catch (err) { panel.innerHTML = '加载失败: ' + err.message; }
+    }
+
+    $('adminBtn').addEventListener('click', () => { loadAdminPanel(); showModal('adminModal'); });
+
+    setMode('login');
+    fetch('/api/guidelines').then((r) => r.json()).then((d) => {
+      guidelines = d.guidelines || [];
+      renderGuidelines('guidelineBox', false);
+    });
+    if (token) {
+      fetch('/api/me', { headers: authHeaders() })
+        .then(async (r) => (r.ok ? r.json() : (r.status === 403 ? { banned: true } : null)))
+        .then((data) => {
+          if (data && data.banned) { showError('账号已被封禁'); localStorage.removeItem('chat-token'); }
+          else if (data) showChat(data.username, data.admin);
+          else localStorage.removeItem('chat-token');
+        })
+        .catch(() => localStorage.removeItem('chat-token'));
+    }
+  </script>
+</body>
+</html>
